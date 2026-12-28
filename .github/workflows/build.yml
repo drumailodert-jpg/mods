@@ -1,0 +1,47 @@
+name: Build tmod
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Download tModLoader 2026.10.2.3
+        run: |
+          curl -fL -o tml.zip https://github.com/tModLoader/tModLoader/releases/download/v2026.10.2.3/tModLoader.zip
+          unzip -q tml.zip -d "$HOME/tml"
+
+      - name: Unpack mod sources
+        run: |
+          mkdir -p "$HOME/tml-save/ModSources"
+          for z in *.zip; do
+            if [ "$z" != "tml.zip" ]; then
+              unzip -o "$z" -d "$HOME/tml-save/ModSources"
+            fi
+          done
+
+      - name: Build mods
+        run: |
+          cd "$HOME/tml"
+          failed=0
+          for m in "$HOME"/tml-save/ModSources/*/; do
+            dotnet tModLoader.dll -server -build "${m%/}" -tmlsavedirectory "$HOME/tml-save" || failed=1
+          done
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          find "$HOME" -name '*.tmod' -exec cp {} "$GITHUB_WORKSPACE/out/" \;
+          ls -l "$GITHUB_WORKSPACE/out"
+          exit $failed
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tmod-mods
+          path: out/*.tmod
+          if-no-files-found: error
